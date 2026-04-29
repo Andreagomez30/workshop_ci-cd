@@ -1,337 +1,99 @@
-# work-shop
+# Workshop CI/CD - API de Gestión de Contactos
 
-How to build a serverless architecture with CI/CD on AWS
+Este proyecto es una API Serverless para la gestión de contactos, construida con **AWS SAM (Serverless Application Model)**, **TypeScript** y **DynamoDB**. El objetivo es demostrar un flujo completo de Integración y Despliegue Continuo (CI/CD) utilizando GitHub Actions y AWS CodePipeline.
 
+## 🏗️ Arquitectura
 
-## Create bucket S3
-This is where we will put the github artifacts and the build result
+La API utiliza los siguientes servicios de AWS:
+- **API Gateway**: Punto de entrada para las peticiones REST.
+- **AWS Lambda**: Funciones encargadas de la lógica de negocio (CRUD).
+- **Amazon DynamoDB**: Base de datos NoSQL para el almacenamiento persistente de contactos.
+- **IAM**: Roles y políticas para la gestión de permisos.
 
-**Bucket name:** deployment-artifacts-${AWS:AccountId}
+## 🚀 Requisitos Previos
 
-## Create role PipelineDeploymentRole
+Antes de comenzar, asegúrate de tener instalado:
+- [Node.js](https://nodejs.org/) (v20.x recomendado)
+- [Yarn](https://yarnpkg.com/)
+- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+- Una cuenta de AWS configurada localmente.
 
-**Trust relationships:**
+## 🛠️ Instalación y Construcción
 
-    {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Principal": {
-                    "Service": "codepipeline.amazonaws.com"
-                },
-                "Action": "sts:AssumeRole"
-            }
-        ]
-    }
+1. **Clonar el repositorio:**
+   ```bash
+   git clone <tu-repo-url>
+   cd workshop_ci-cd
+   ```
 
-**Policy:** PipelineDeploymentPolicy
+2. **Instalar dependencias:**
+   ```bash
+   yarn install
+   ```
 
-    {
-        "Statement": [
-            {
-                "Action": [
-                    "iam:PassRole"
-                ],
-                "Resource": "*",
-                "Effect": "Allow",
-                "Condition": {
-                    "StringEqualsIfExists": {
-                        "iam:PassedToService": [
-                            "cloudformation.amazonaws.com",
-                            "ec2.amazonaws.com"
-                        ]
-                    }
-                }
-            },
-            {
-                "Action": [
-                    "codestar-connections:UseConnection"
-                ],
-                "Resource": "*",
-                "Effect": "Allow"
-            },
-            {
-                "Action": [
-                    "ec2:*",
-                    "cloudwatch:*",
-                    "s3:*",
-                    "sns:*",
-                    "cloudformation:*"
-                ],
-                "Resource": "*",
-                "Effect": "Allow"
-            },
-            {
-                "Action": [
-                    "lambda:InvokeFunction",
-                    "lambda:ListFunctions"
-                ],
-                "Resource": "*",
-                "Effect": "Allow"
-            },
-            {
-                "Action": [
-                    "cloudformation:CreateStack",
-                    "cloudformation:DeleteStack",
-                    "cloudformation:DescribeStacks",
-                    "cloudformation:UpdateStack",
-                    "cloudformation:CreateChangeSet",
-                    "cloudformation:DeleteChangeSet",
-                    "cloudformation:DescribeChangeSet",
-                    "cloudformation:ExecuteChangeSet",
-                    "cloudformation:SetStackPolicy",
-                    "cloudformation:ValidateTemplate"
-                ],
-                "Resource": "*",
-                "Effect": "Allow"
-            },
-            {
-                "Action": [
-                    "codebuild:BatchGetBuilds",
-                    "codebuild:StartBuild",
-                    "codebuild:BatchGetBuildBatches",
-                    "codebuild:StartBuildBatch"
-                ],
-                "Resource": "*",
-                "Effect": "Allow"
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "servicecatalog:ListProvisioningArtifacts",
-                    "servicecatalog:CreateProvisioningArtifact",
-                    "servicecatalog:DescribeProvisioningArtifact",
-                    "servicecatalog:DeleteProvisioningArtifact",
-                    "servicecatalog:UpdateProduct"
-                ],
-                "Resource": "*"
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "cloudformation:ValidateTemplate"
-                ],
-                "Resource": "*"
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "ecr:DescribeImages"
-                ],
-                "Resource": "*"
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "states:DescribeExecution",
-                    "states:DescribeStateMachine",
-                    "states:StartExecution"
-                ],
-                "Resource": "*"
-            },
-            {
-                "Effect": "Allow",
-                "Action": [
-                    "appsync:*"
-                ],
-                "Resource": "*"
-            }
-        ],
-        "Version": "2012-10-17"
-    }
+3. **Compilar el proyecto:**
+   ```bash
+   yarn build
+   ```
+   Este comando utiliza `tsup` para transpilar el código TypeScript a JavaScript en la carpeta `build/`.
 
-## Create role CfnDeployerRole
+## 📖 Uso de la API (Endpoints)
 
-**Trust relationships:**
+La API tiene como clave primaria el campo `email`.
 
-    {
-      "Version": "2012-10-17",
-      "Statement": [
-        {
-          "Sid": "",
-          "Effect": "Allow",
-           "Principal": {
-             "Service": "cloudformation.amazonaws.com"
-           },
-           "Action": "sts:AssumeRole"
-         }
-      ]
-    }
-  
-  **Policy:** CloudFormationDeployerPolicy
+### 1. Crear un Contacto
+- **URL:** `/`
+- **Método:** `POST`
+- **Cuerpo (JSON):**
+  ```json
+  {
+    "email": "usuario@ejemplo.com",
+    "name": "Juan Pérez",
+    "phoneNumber": "+573001234567"
+  }
+  ```
 
-      {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Sid": "VisualEditor0",
-                "Effect": "Allow",
-                "Action": [
-                    "apigateway:*",
-                    "cloudformation:CreateStack",
-                    "lambda:*",
-                    "cloudformation:UpdateStack",
-                    "dynamodb:*",
-                    "cloudformation:UpdateStackSet",
-                    "cloudformation:CreateChangeSet",
-                    "cloudformation:ExecuteChangeSet",
-                    "cloudformation:CreateStackSet",
-                    "iam:GetRole",
-                    "iam:CreateRole",
-                    "iam:DeleteRolePolicy",
-                    "iam:DetachRolePolicy",
-                    "iam:PutRolePolicy",
-                    "iam:DeleteRole",
-                    "iam:AttachRolePolicy",
-                    "iam:PassRole",
-                    "logs:CreateLogGroup",
-                    "logs:PutRetentionPolicy"
-                ],
-                "Resource": "*"
-            }
-        ]
-    }
+### 2. Obtener un Contacto
+- **URL:** `/{email}`
+- **Método:** `GET`
+- **Ejemplo:** `/usuario@ejemplo.com`
 
-**Policy:** GetArtifacts
+### 3. Actualizar un Contacto
+- **URL:** `/{email}`
+- **Método:** `PUT`
+- **Cuerpo (JSON):**
+  ```json
+  {
+    "name": "Juan P. Editado",
+    "phoneNumber": "+573119876543"
+  }
+  ```
 
-    {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Resource": [
-                    "arn:aws:s3:::deployment-artifacts-${AWS:AccountId}/*"
-                ],
-                "Action": [
-                    "s3:GetObject"
-                ]
-            }
-        ]
-    }
+### 4. Eliminar un Contacto
+- **URL:** `/{email}`
+- **Método:** `DELETE`
+- **Ejemplo:** `/usuario@ejemplo.com`
 
-## Update role CodebuildContactRole
+## 🔄 Estrategia de Ramas (GitFlow)
 
-**Policy:** GetArtifacts
+Para mantener el proyecto organizado, seguimos este esquema:
 
-    {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Resource": [
-                    "arn:aws:s3:::deployment-artifacts-${AWS:AccountId}/*"
-                ],
-                "Action": [
-                    "s3:PutObject",
-                    "s3:GetObject",
-                    "s3:GetObjectVersion",
-                    "s3:GetBucketAcl",
-                    "s3:GetBucketLocation"
-                ]
-            }
-        ]
-    }
+- **`main`**: Código estable y listo para producción. Los cambios aquí disparan el despliegue.
+- **`develop`**: Rama base para el desarrollo. Aquí se integran las nuevas funcionalidades.
+- **`feature/*`**: Ramas temporales para tareas específicas (ej: `feature/ajuste-validaciones`).
 
-## Buildspec
-    version: 0.2
-    phases:
-    install:
-        commands:
-        - yarn install
-    build:
-        commands:
-        - yarn build
-        
-    post_build:
-        commands:
-        - aws cloudformation package --template template.yml --s3-bucket $S3Bucket --output-template package.yml
-    artifacts:
-    files:
-        - package.yml
-    discard-paths: yes
+### Cómo empezar una tarea:
+```bash
+git checkout develop
+git pull origin develop
+git checkout -b feature/mi-nueva-tarea
+```
 
+## 👷 CI/CD
 
-## DRP
-**Create bucket (US West (N. California) us-west-1):**  deployment-artifacts-${AWS:AccountId}-drp
+El proyecto cuenta con una integración automática:
+1. Al hacer push a `main`, **GitHub Actions** (`contact-deploy.yml`) se activa.
+2. La acción solicita a **AWS CodePipeline** que inicie la ejecución del pipeline definido en AWS para desplegar los cambios.
 
-**Update role policy:** CfnDeployerRole and CodebuildContactRole, add new bucket "deployment-artifacts-${AWS:AccountId}-drp"
-
-**Get pipeline:** aws codepipeline get-pipeline --name MyPipelineName
-
-**Change attribute "artifactStore" by "artifactStores"**
-
-    {        
-        "us-east-1": {    
-    	    "type": "S3",    
-    	    "location": "deployment-artifacts-${AWS:accountId}"    
-        },        
-        "us-west-1": {    
-    	    "type": "S3",    
-    	    "location": "deployment-artifacts-${AWS:accountId}-drp"    
-        }    
-    }
-
-**Execute command:** aws codepipeline update-pipeline --cli-input-json '{"pipeline": {...}}'
-
-
-
-## Buildspec - replication to another region
-    version: 0.2
-    phases:
-    install:
-        commands:
-        - yarn install
-    build:
-        commands:
-        - yarn build
-        
-    post_build:
-        commands:
-        - aws cloudformation package --template template.yml --s3-bucket $S3Bucket --output-template package.yml
-        - aws cloudformation --region us-west-1 package --template template.yml --s3-bucket $S3BucketDRP --output-template package-drp.yml
-    artifacts:
-    files:
-        - package.yml
-        - package-drp.yml
-    discard-paths: yes
-
-## GitHub Actions optional
-
-Go to URL https://us-east-1.console.aws.amazon.com/iam/home?region=us-east-1#/identity_providers -> Add provider.
-
-**Option:** OpenID Connect
-
-**Provider URL:** https://token.actions.githubusercontent.com
-
-**Audience:** sts.amazonaws.com
-
-Click Add provider.
-
-Then you must assign a Role that has start code pipeline permissions.
-
-**Policy:** StartAnyCodepipeline
-
-    {
-        "Version": "2012-10-17",
-        "Statement": [
-            {
-                "Effect": "Allow",
-                "Resource": "arn:aws:codepipeline:*:${AWS:AccountId}:*"
-                "Action": "codepipeline:StartPipelineExecution"
-            }
-        ]
-    }
-
-On GitHub, go to the **repository->Settings->Secrets and variables.**
-
-There you must add two variables, one secret and one normal.
-
-Secret:
-- **AWS_ROLE_TO_ASSUME**: the arn of the created role associated with the identity provider must go here
-
-Normal:
-- **AWS_CONTACT_PIPELINE_NAME**: the name of the created pipeline goes here
-
-
-**Post: Actions must be active for the repository**    
+---
+Desarrollado como parte del Workshop de CI/CD.
